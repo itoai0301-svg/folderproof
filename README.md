@@ -90,3 +90,17 @@ The SQLite index contains sensitive text, images, old versions and past model re
 | Other | Unknown binary, corrupt or encrypted items can require user action. Byte sequences that decode as plain text may still be semantically unsupported. Symlinks and special files are flagged. |
 
 This tool cannot guarantee zero omissions. It does not check every empty model finding independently. Use an independently labeled evaluation set before relying on results. Run parsers inside a restricted environment with CPU, RAM and disk limits for untrusted data. Some libraries materialize shared strings, large cells, database rows or images in memory. The program does not provide OS-level isolation.
+
+## Repeat an evaluation
+
+The following commands run three generated cases. Each command with `--live` can incur provider charges. Remove that flag to check fixture extraction locally.
+
+```sh
+python test/challenge.py --session trial1 --model gemini-3.8-flash --live
+python test/adversarial.py --session trial1 --case conflict --model gemini-3.8-flash --live
+python test/adversarial.py --session trial1 --case diagram --model gemini-3.8-flash --live
+```
+
+A session saves synthetic files, the local index, checked responses, and a separate answer key in the ignored `.cases/` directory. Reusing the name checks source hashes and reuses validated calls with the same input and model. Use a new session name for an independent draw. Never put private documents in these directories. The default without a session uses disposable storage. Request limits apply per invocation. A cached rerun is not a fresh model test.
+
+The conflict case checks two incompatible signed directives and an instruction embedded in a memo. The image case encodes a price mapping exclusively in a diagram, with the quantity and prices stored separately. A correct answer for that case still needs visual review. Before displaying blocks or sending them to a provider, the question command verifies each active document against its stored proof. Run the separate audit to compare the index with the current source files.

@@ -22,3 +22,5 @@ jobs:
       - run: python test/integration.py -v
       - run: node test/gemini.cjs
       - run: python test/challenge.py
+      - run: python test/sessions.py -v
+      - run: python test/adversarial.py

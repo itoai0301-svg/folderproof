@@ -1,5 +1,7 @@
 """Held-out evaluation. No user files, keys, expected value or test code enter the corpus."""
 import argparse
+import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -75,12 +77,40 @@ def run(*args, live=False):
     return [json.loads(line) for line in process.stdout.splitlines()]
 
 
-def evaluate(live, model):
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp) / "fixture"
+def manifest(folder):
+    checked = {}
+    for item in folder.iterdir():
+        require(item.is_file() and not item.is_symlink(), "Unexpected case entry")
+        checked[item.name] = hashlib.sha256(item.read_bytes()).hexdigest()
+    return checked
+
+
+@contextlib.contextmanager
+def session(name, make, tag):
+    """Pin the generated sources and keep the answer outside the scan root."""
+    if name is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "fixture"
+            folder.mkdir()
+            yield folder, root/"index.sqlite", make(folder)
+        return
+    require(re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name), "Invalid session name")
+    root = ROOT / ".cases" / (name+"-"+tag)
+    folder, state = root/"fixture", root/"oracle.json"
+    if not root.exists():
+        root.mkdir(mode=0o700, parents=True)
         folder.mkdir()
-        expected = fixture(folder)
-        db = Path(tmp) / "test.sqlite"
+        expected = make(folder)
+        state.write_text(json.dumps({"expected":expected, "hashes":manifest(folder)}))
+    require(not root.is_symlink() and not folder.is_symlink(), "Invalid session")
+    record = json.loads(state.read_text())
+    require(manifest(folder) == record["hashes"], "Session files changed. Use a new name.")
+    yield folder, root/"index.sqlite", record["expected"]
+
+
+def evaluate(live, model, name=None):
+    with session(name, fixture, "reimbursement") as (folder, db, expected):
         scan = run(sys.executable,ROOT/"scan.py",folder,"--db",db,"--jobs","2")[0]
         require(scan["files"] == 136 and scan["review"] == 1, "unexpected scan coverage")
         ask = ["node",ROOT/"ask.cjs","--db",db]
@@ -127,5 +157,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live",action="store_true")
     parser.add_argument("--model",default="gemini-4-carbon")
+    parser.add_argument("--session")
     args = parser.parse_args()
-    evaluate(args.live, args.model)
+    evaluate(args.live, args.model, args.session)
