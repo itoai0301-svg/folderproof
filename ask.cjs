@@ -4,6 +4,7 @@ const {createHash} = require('node:crypto');
 const {parseArgs} = require('node:util');
 const {investigate,terms,keys} = require('./lib/board.cjs');
 const {modelClient} = require('./lib/client.cjs');
+const {verifyIndex} = require('./lib/integrity.cjs');
 
 const {values:v,positionals} = parseArgs({allowPositionals:true,options:{
   db:{type:'string',default:'folderproof.sqlite'},
@@ -42,6 +43,7 @@ async function main() {
         print({...r,issues:JSON.parse(r.issues)});
       return;
     }
+    verifyIndex(db);
     const gaps = db.prepare("select count(*) as n from files where issues!='[]' or key is null").get().n;
     const expected = db.prepare("select coalesce(sum(n),0) as n from files join content using(key)").get().n;
     const source = db.prepare('select f.path,b.loc,b.body as text,b.image from files f cross join blocks b on f.key=b.key order by f.path,b.seq');

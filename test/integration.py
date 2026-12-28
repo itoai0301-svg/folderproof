@@ -64,6 +64,21 @@ class Integration(unittest.TestCase):
         (self.folder/"raw").write_text("changed")
         self.audit(2)
 
+    def test_equal_count_corruption_fails_before_output(self):
+        (self.folder/"rule.txt").write_text("Policy-X cap 20. 🔎 工程\t\x7f\n")
+        self.scan()
+        self.assertIn("cap 20", self.ask("Policy-X")[0]["text"])
+        with sqlite3.connect(self.db) as db:
+            db.execute("update blocks set body=replace(body, '20','99')")
+        self.assertEqual(self.ask("Policy-X",code=1), [])
+        self.assertEqual(self.ask("--dump",code=1), [])
+        self.audit(2)
+        self.scan()
+        self.assertIn("cap 20", self.ask("Policy-X")[0]["text"])
+        with sqlite3.connect(self.db) as db:
+            db.execute("delete from content")
+        self.assertEqual(self.ask("--dump",code=1), [])
+
     def test_unknown_zip_and_symlink(self):
         (self.folder/"bad.bin").write_bytes(b"\0\xff")
         (self.folder/"link").symlink_to(self.folder/"bad.bin")
