@@ -76,3 +76,17 @@ test('hard quota or excessive Retry-After stops without leaking response data',a
     assert.equal(c.usage.requests,1);
   }
 });
+
+test('track provider routing separately from the requested model, even on resume',async()=>{
+  const cache = new Map();
+  const transport = async()=> {
+    const r = reply({pass:true,issues:[]});
+    return {ok:true,json:async()=>({...await r.json(),model:'gemini-3.6-flash'})};
+  };
+  for (const cached of [false,true]) {
+    const c = modelClient({...opts,model:'gemini-3.5-flash',cache,transport});
+    await c.call('system',{answer:{}},null,x=>x);
+    assert.deepEqual(c.usage.models,[{requested:'gemini-3.5-flash',reported:'gemini-3.6-flash',
+      responses:cached?0:1,cacheHits:cached?1:0}]);
+  }
+});
