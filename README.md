@@ -1,5 +1,7 @@
 # FolderProof
 
+[Evaluation report, including failed and incomplete live tests](docs/evaluation.md)
+
 A local command-line workbench for investigating a large mixed folder. Python builds a disk-backed inventory and Node.js runs a question against that snapshot. The optional AI mode reads all extracted records before following cross-file leads. There is no vector index or ranking cutoff.
 
 ## Quick start
