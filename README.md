@@ -18,6 +18,8 @@ python test/challenge.py
 python test/integration.py -v
 ```
 
+For a larger local test, run `python test/stress.py` with at least 300 MiB free. It generates 2,001 files and checks the first scan, cache reuse, audit and export.
+
 Run the local example. The customer record leads to an alias, and the alias leads to an exception.
 
 ```sh
@@ -69,7 +71,7 @@ The call limit includes retries. It limits requests, not dollars. An exhaustive 
 
 ## Processing and storage
 
-The scanner fingerprints each regular file, creates a temporary private copy and checks it before parsing. It runs a bounded process pool, streams text into 6,000-character blocks and spools extracted records to disk. A single writer imports them into SQLite with WAL. Complete files can be reused after interruption. A second directory walk checks file metadata before publication. An interrupted run leaves the index marked incomplete. Use one scanner per database and wait for it to finish before asking questions.
+The scanner fingerprints each regular file. It checks small UTF-8 files in memory and creates a private temporary snapshot for larger or complex inputs. It runs a bounded process pool, streams text into 6,000-character blocks and spools extracted records to disk. A single writer imports them into SQLite with WAL. Complete files can be reused after interruption. A second directory walk checks file metadata before publication. An interrupted run leaves the index marked incomplete. Use one scanner per database and wait for it to finish before asking questions.
 
 The model reads batches of up to 128 records or about 24,000 characters. Every record needs an explicit result, including empty findings. Later passes revisit batches containing new literal leads and all previews. A separate review checks the draft against original text from records with findings. References use per-snapshot record IDs, paths and source locations. A matching quote proves the string exists. It cannot establish the truth of the model's interpretation.
 

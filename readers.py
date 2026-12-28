@@ -13,11 +13,26 @@ from pathlib import Path
 
 CHARS = 6000
 MIB = 1024 * 1024
+BINARY_CONTROL = re.compile(r"[\x00-\x08\x0e-\x1a\x1c-\x1f]")
+
+
+def small_text(data):
+    """Only take the fast path for an unambiguous single UTF-8 text block."""
+    if len(data) > CHARS or data.startswith((b"PK", b"%PDF-", b"GIF8", b"RIFF")):
+        return None
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if BINARY_CONTROL.search(text) or text.encode("utf-8") != data:
+        return None
+    return text
+
 
 
 def digest(path):
     h = hashlib.sha256()
-    with path.open("rb") as stream:
+    with open(path, "rb", opener=lambda p, f: os.open(p, f | getattr(os, "O_NOFOLLOW", 0))) as stream:
         for block in iter(lambda: stream.read(MIB), b""):
             h.update(block)
     return h.hexdigest()
@@ -53,7 +68,7 @@ class Reader:
         with path.open(encoding=encoding, newline="", errors="strict") as stream:
             offset = 0
             while data := stream.read(CHARS):
-                if any(ord(c) < 32 and c not in "\t\n\r\f\v\x1b" for c in data):
+                if BINARY_CONTROL.search(data):
                     raise ValueError("binary or unsupported encoding")
                 decoded.update(data.encode(encoding))
                 self.emit(f"char {offset}..{offset+len(data)-1}", data)

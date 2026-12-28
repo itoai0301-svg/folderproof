@@ -12,7 +12,7 @@ import stat
 import sys
 import tempfile
 
-from readers import Reader, digest, MIB
+from readers import Reader, digest, MIB, CHARS, small_text
 
 SCHEMA = """
 pragma journal_mode=wal;
@@ -92,15 +92,14 @@ def stage(path, stamp, tmp, options):
         raise
 
 
-def store(db, key, output, issues):
+def store(db, key, lines, issues):
     proof = hashlib.sha256()
     n = 0
     db.execute("delete from blocks where key=?", (key,))
-    with open(output, "rb") as lines:
-        for n, line in enumerate(lines, 1):
-            proof.update(line)
-            loc, body, image = json.loads(line)
-            db.execute("insert into blocks values(?,?,?,?,?)",(key,n,loc,body,image))
+    for n, line in enumerate(lines, 1):
+        proof.update(line)
+        loc, body, image = json.loads(line)
+        db.execute("insert into blocks values(?,?,?,?,?)",(key,n,loc,body,image))
     db.execute("insert or replace into content values(?,?,?,?)",
                (key,n,json.dumps(issues),proof.hexdigest()))
 
@@ -137,8 +136,13 @@ def scan(args):
         db.execute("create temp table pending as select * from files where 0")
         db.execute("create unique index temp.by_path on pending(path)")
         reused = 0
+        staged = 0
 
         def record(name, stamp, sha, key, issues):
+            nonlocal staged
+            staged += 1
+            if staged % 128 == 0:
+                db.commit()
             db.execute("insert into pending values(?,?,?,?,?)",
                        (name,stamp,sha,key,json.dumps(issues)))
 
@@ -154,8 +158,8 @@ def scan(args):
                 if sha != actual:
                     record(name,stamp,sha,None,["changed during scan"])
                 else:
-                    with db:
-                        store(db,key,output,issues)
+                    with open(output,"rb") as lines:
+                        store(db,key,lines,issues)
                         record(name,stamp,sha,key,issues)
                 Path(output).unlink()
 
@@ -168,7 +172,16 @@ def scan(args):
                     record(name, stamp, None, None, [problem])
                     continue
                 try:
-                    sha = digest(path)
+                    text = None
+                    if json.loads(stamp)[2] <= CHARS:
+                        with open(path, "rb", opener=lambda p,f: os.open(p,f | getattr(os,"O_NOFOLLOW",0))) as src:
+                            data = src.read(CHARS+1)
+                        text = small_text(data)
+                        if len(data) != json.loads(stamp)[2]:
+                            raise RuntimeError(f"Changed size during read: {name}")
+                        sha = hashlib.sha256(data).hexdigest()
+                    else:
+                        sha = digest(path)
                 except OSError as error:
                     record(name,stamp,None,None,[str(error)])
                     continue
@@ -177,6 +190,10 @@ def scan(args):
                 if not args.refresh and hit and hit[0] == "[]" and verify(db,key) and not any(
                         Path(str(path)+suffix).exists() for suffix in ("-wal","-journal")):
                     reused += 1
+                    record(name,stamp,sha,key,[])
+                elif text is not None:
+                    lines = [(json.dumps([f"char 0..{len(text)-1}",text,None])+"\n").encode("ascii")] if text else []
+                    store(db,key,lines,[])
                     record(name,stamp,sha,key,[])
                 else:
                     tasks[pool.submit(stage,path,stamp,tmp,options)] = (name,stamp,sha,key)

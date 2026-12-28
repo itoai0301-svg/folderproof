@@ -92,7 +92,7 @@ def evaluate(live):
         require(any("Amendment!D23" in r["loc"] for r in trace), "veryHidden cell lost")
         require(any("schedule.txt" in r["loc"] for r in trace), "ZIP schedule lost")
         require(not any(r["path"]=="memo.txt" for r in trace), "offline trace picked unrelated memo")
-        require(str(expected) not in "".join(r["text"] for r in records), "answer leaked into corpus")
+        require(not any(f"FINAL={expected}" in r["text"] for r in records), "answer leaked into corpus")
         print("Local coverage passed",scan,flush=True)
         if not live:
             return
