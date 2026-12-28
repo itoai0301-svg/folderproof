@@ -75,7 +75,7 @@ def run(*args, live=False):
     return [json.loads(line) for line in process.stdout.splitlines()]
 
 
-def evaluate(live):
+def evaluate(live, model):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "fixture"
         folder.mkdir()
@@ -96,9 +96,15 @@ def evaluate(live):
         print("Local coverage passed",scan,flush=True)
         if not live:
             return
+        print("Requesting",model, flush=True)
         require(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"), "Missing Gemini key")
-        result = run(*ask,"--provider","gemini","--send","--calls","12","--jobs","2",QUESTION,live=True)[0]
+        result = run(*ask,"--provider","gemini","--model",model,"--send","--calls","12","--jobs","2",QUESTION,live=True)[0]
         print(result["model"],result["usage"],result["status"])
+        print("Checks",json.dumps({
+            "expected_cents":expected, "review_flags":result["problems"],
+            "claims":result.get("answer",{}).get("claims",[]),
+            "scanned":result["scanned"],"passes":result["passes"]
+        }),flush=True)
         require(result["scanned"]==len(records), "partial read")
         require(result.get("audit",{}).get("pass") and not result["audit"]["issues"], "reviewer veto")
         answer = result["answer"]
@@ -120,4 +126,6 @@ def evaluate(live):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live",action="store_true")
-    evaluate(parser.parse_args().live)
+    parser.add_argument("--model",default="gemini-4-carbon")
+    args = parser.parse_args()
+    evaluate(args.live, args.model)

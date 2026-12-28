@@ -60,3 +60,19 @@ test('authentication failure stops immediately, no credential in error',async()=
   await assert.rejects(c.call('system',{},null,x=>x),{message:'Model API HTTP 401'});
   assert.equal(c.usage.requests,1);
 });
+
+test('hard quota or excessive Retry-After stops without leaking response data',async()=>{
+  for (const [seconds,reason,pattern] of [
+    ['51743','Rate limit exceeded (limit: 0 input tokens per minute)','no model quota'],
+    ['120','try again','retry window exceeds'],
+    [new Date(Date.now()+240000).toUTCString(),'try again','retry window exceeds']
+  ]) {
+    const c=modelClient({...opts,cache:new Map(),transport:async()=>({
+      status:429,ok:false,headers:{get:()=>seconds},
+      json:async()=>({error:{message:reason+' '+opts.apiKey}})
+    })});
+    await assert.rejects(c.call('system',{},null,x=>x),e=>
+      e.message.includes(pattern) && !e.message.includes(opts.apiKey));
+    assert.equal(c.usage.requests,1);
+  }
+});
