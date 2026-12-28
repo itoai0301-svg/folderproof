@@ -1,0 +1,1 @@
+PLAN-12 has a default cap of 20. Apply special rule EX-77 when present.
